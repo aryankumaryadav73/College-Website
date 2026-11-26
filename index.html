@@ -3,6 +3,8 @@
 <head>
 
     <script>
+const API_BASE = "https://college-website-backend-3woc.onrender.com";
+
 async function checkAuthentication() {
 
     const token = localStorage.getItem("authToken");
@@ -14,7 +16,7 @@ async function checkAuthentication() {
 
     try {
 
-        const response = await fetch("http://localhost:3000/check-session", {
+        const response = await fetch(`${API_BASE}/check-session`, {
             method: "GET",
             headers: {
                 "Authorization": token
@@ -38,21 +40,15 @@ async function checkAuthentication() {
 
         console.error("Authentication error:", error);
 
-        alert("Unable to verify your session. Please try again.");
+        alert("Unable to verify your session. Please log in again.");
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("userEmail");
+        window.location.replace("login.html");
 
     }
 }
 
 checkAuthentication();
-
-document.getElementById("logout-btn").addEventListener("click", async function() {
-
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("userEmail");
-
-    window.location.replace("login.html");
-
-});
 </script>
 
 
@@ -859,7 +855,6 @@ document.getElementById("logout-btn").addEventListener("click", async function()
         sections.forEach(s => {
           document.querySelector(s).style.display = s === target ? 'block' : 'none';
         });
-        // Re-trigger club card reveal if clubs section just became visible
         if (target === '#clubs') {
           clubCards.forEach((card, i) => {
             card.classList.remove('visible');
@@ -906,7 +901,7 @@ document.getElementById("logout-btn").addEventListener("click", async function()
 
     /* ---- Scroll Reveal for Club Cards (initial page load) ---- */
     const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry, i) => {
+      entries.forEach((entry) => {
         if (entry.isIntersecting) {
           const delay = Array.from(clubCards).indexOf(entry.target) * 80;
           setTimeout(() => entry.target.classList.add('visible'), delay);
@@ -924,7 +919,7 @@ document.getElementById("logout-btn").addEventListener("click", async function (
 
     try {
         if (token) {
-            await fetch("http://localhost:3000/logout", {
+            await fetch(`${API_BASE}/logout`, {
                 method: "POST",
                 headers: {
                     "Authorization": token
@@ -934,16 +929,12 @@ document.getElementById("logout-btn").addEventListener("click", async function (
     } catch (error) {
         console.error("Logout API error:", error);
     } finally {
-        // Clear login information from browser
         localStorage.removeItem("authToken");
         localStorage.removeItem("userEmail");
-
-        // Redirect to login page
         window.location.replace("login.html");
     }
 
 });
-
 
   </script>
 </body>

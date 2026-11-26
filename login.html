@@ -497,15 +497,14 @@
     const layerGlow = document.getElementById('layer-glow');
 
     let mouseActive = false;
-    let mx = 0, my = 0;          // normalized -1..1
-    let autoAngle = 0;           // auto-drift angle
-    let tx = 0, ty = 0;          // current translated position
+    let mx = 0, my = 0;
+    let autoAngle = 0;
+    let tx = 0, ty = 0;
     let targetX = 0, targetY = 0;
 
-    const MAX_SHIFT = 40;        // max px offset
+    const MAX_SHIFT = 40;
     const AUTO_SPEED = 0.004;
 
-    // Reset mouse active flag after 1.5s of no movement (faster idle trigger)
     let mouseTimer;
     document.addEventListener('mousemove', e => {
       mouseActive = true;
@@ -520,17 +519,14 @@
         targetX = mx * MAX_SHIFT;
         targetY = my * MAX_SHIFT;
       } else {
-        // auto circular drift
         autoAngle += AUTO_SPEED;
         targetX = Math.sin(autoAngle) * (MAX_SHIFT * 0.6);
         targetY = Math.cos(autoAngle * 0.7) * (MAX_SHIFT * 0.4);
       }
 
-      // Smooth easing
       tx += (targetX - tx) * 0.08;
       ty += (targetY - ty) * 0.08;
 
-      // Apply transforms with different depth multipliers
       scene.style.transform     = `translate(${tx * 1}px, ${ty * 1}px)`;
       nebulaLoc.style.transform = `translate(${tx * -0.3}px, ${ty * -0.3}px) scale(1.05)`;
       layerGlow.style.transform = `translate(${tx * 0.5}px, ${ty * 0.5}px)`;
@@ -564,178 +560,194 @@
     });
 
     /* ─── OTP LOGIN ─── */
+    const API_BASE = "https://college-website-backend-3woc.onrender.com";
 
-const emailInput = document.getElementById("email");
-const otpInput = document.getElementById("otp");
-const otpField = document.getElementById("otp-field");
-const loginButton = document.getElementById("btn-login");
+    const emailInput  = document.getElementById("email");
+    const otpInput    = document.getElementById("otp");
+    const otpField    = document.getElementById("otp-field");
+    const loginButton = document.getElementById("btn-login");
+    const resendBtn   = document.getElementById("resend-otp");
+    const otpTimer    = document.getElementById("otp-timer");
 
-let otpSent = false;
+    let otpSent = false;
+    let resendTime = 60;
+    let resendInterval;
 
-loginButton.addEventListener("click", async function () {
+    function startResendTimer() {
+      clearInterval(resendInterval);
+      resendTime = 60;
+      resendBtn.disabled = true;
+      otpTimer.textContent = `Resend available in ${resendTime} seconds`;
 
-    // STEP 1: SEND OTP
-    if (!otpSent) {
+      resendInterval = setInterval(() => {
+        resendTime--;
+        if (resendTime <= 0) {
+          clearInterval(resendInterval);
+          resendBtn.disabled = false;
+          otpTimer.textContent = "You can resend the OTP now";
+        } else {
+          otpTimer.textContent = `Resend available in ${resendTime} seconds`;
+        }
+      }, 1000);
+    }
 
-        const email = emailInput.value.trim();
+    emailInput.addEventListener("input", () => {
+      if (otpSent) {
+        otpSent = false;
+        clearInterval(resendInterval);
+        otpField.style.display = "none";
+        otpInput.value = "";
+        loginButton.textContent = "LOGIN";
+      }
+    });
 
+    [emailInput, otpInput].forEach(input => {
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          loginButton.click();
+        }
+      });
+    });
+
+    loginButton.addEventListener("click", async function () {
+      const email = emailInput.value.trim().toLowerCase();
+
+      // STEP 1: SEND OTP
+      if (!otpSent) {
         if (!email) {
-            alert("Please enter your email.");
-            return;
+          alert("Please enter your email.");
+          return;
         }
 
         if (!emailInput.checkValidity()) {
-            alert("Please enter a valid email.");
-            return;
+          alert("Please enter a valid email.");
+          return;
         }
 
         loginButton.disabled = true;
         loginButton.textContent = "SENDING...";
 
         try {
+          const response = await fetch(`${API_BASE}/send-otp`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              email: email
+            })
+          });
 
-            const response = await fetch("http://localhost:3000/send-otp", {
-                method: "POST",
+          const data = await response.json();
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    email: email
-                })
-            });
-
-            const data = await response.json();
-
-            if (data.success) {
-
-                otpSent = true;
-
-                otpField.style.display = "block";
-
-                loginButton.textContent = "VERIFY OTP";
-
-                otpInput.focus();
-                startResendTimer();
-
-                alert("OTP sent to your email.");
-
-            } else {
-
-                alert(data.message);
-
-                loginButton.textContent = "LOGIN";
-            }
-
-        } catch (error) {
-
-            console.error(error);
-
-            alert("Cannot connect to the server.");
-
+          if (response.ok && data.success) {
+            otpSent = true;
+            otpField.style.display = "block";
+            loginButton.textContent = "VERIFY OTP";
+            otpInput.focus();
+            startResendTimer();
+            alert("OTP sent to your email.");
+          } else {
+            alert(data.message || "Failed to send OTP.");
             loginButton.textContent = "LOGIN";
-
+          }
+        } catch (error) {
+          console.error(error);
+          alert("Cannot connect to the server.");
+          loginButton.textContent = "LOGIN";
         } finally {
-
-            loginButton.disabled = false;
+          loginButton.disabled = false;
         }
 
         return;
-    }
+      }
 
+      // STEP 2: VERIFY OTP
+      const otp = otpInput.value.trim();
 
-    // STEP 2: VERIFY OTP
-
-    const email = emailInput.value.trim();
-    const otp = otpInput.value.trim();
-
-    if (!otp) {
+      if (!otp) {
         alert("Please enter the OTP.");
         return;
-    }
+      }
 
-    if (!/^\d{6}$/.test(otp)) {
+      if (!/^\d{6}$/.test(otp)) {
         alert("OTP must be exactly 6 digits.");
         return;
-    }
+      }
 
-    loginButton.disabled = true;
-    loginButton.textContent = "VERIFYING...";
+      loginButton.disabled = true;
+      loginButton.textContent = "VERIFYING...";
 
-    try {
-
-        const response = await fetch("http://localhost:3000/verify-otp", {
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-                email: email,
-                otp: otp
-            })
+      try {
+        const response = await fetch(`${API_BASE}/verify-otp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: email,
+            otp: otp
+          })
         });
 
         const data = await response.json();
 
-        if (data.success) {
-
-    alert("Login successful!");
-
-    localStorage.setItem("authToken", data.token);
-    localStorage.setItem("userEmail", data.email);
-
-    window.location.replace("index.html");
-}
-         else {
-
-            alert(data.message);
-
-            loginButton.textContent = "VERIFY OTP";
+        if (response.ok && data.success && data.token) {
+          clearInterval(resendInterval);
+          localStorage.setItem("authToken", data.token);
+          localStorage.setItem("userEmail", data.email || email);
+          alert("Login successful!");
+          window.location.replace("index.html");
+        } else {
+          alert(data.message || "OTP verification failed.");
+          loginButton.textContent = "VERIFY OTP";
         }
-
-    } catch (error) {
-
+      } catch (error) {
         console.error(error);
-
         alert("Cannot connect to the server.");
-
         loginButton.textContent = "VERIFY OTP";
-
-    } finally {
-
+      } finally {
         loginButton.disabled = false;
-    }
+      }
+    });
 
-});
+    resendBtn.addEventListener("click", async () => {
+      const email = emailInput.value.trim().toLowerCase();
+      if (!email || !emailInput.checkValidity()) {
+        alert("Please enter a valid email first.");
+        return;
+      }
 
-const resendBtn = document.getElementById("resend-otp"); 
-const otpTimer = document.getElementById("otp-timer"); 
-let resendTime = 60; let resendInterval; 
-function startResendTimer() { resendTime = 60; resendBtn.disabled = true; 
-  resendInterval = setInterval(() => { resendTime--;
-     otpTimer.textContent = `Resend available in ${resendTime} seconds`; 
-     if (resendTime <= 0) { clearInterval(resendInterval); 
-      resendBtn.disabled = false; 
-      otpTimer.textContent = "You can resend the OTP now"; } }, 1000); }
-       resendBtn.addEventListener("click", async () => { const email = document.getElementById("email").value.trim(); 
-       if (!email) { alert("Please enter your email first."); 
-       return; } 
-       resendBtn.disabled = true; 
-       resendBtn.textContent = "SENDING..."; 
-       try { const response = await fetch("http://localhost:3000/send-otp",
-        { method: "POST", headers: { "Content-Type": "application/json" }, 
-        body: JSON.stringify({ email: email }) }); 
+      resendBtn.disabled = true;
+      resendBtn.textContent = "SENDING...";
+
+      try {
+        const response = await fetch(`${API_BASE}/send-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email })
+        });
+
         const data = await response.json();
-         if (data.success) { alert("New OTP sent successfully!");
-          document.getElementById("otp").value = ""; resendBtn.textContent = "RESEND OTP";
-           startResendTimer(); } else { alert(data.message); resendBtn.disabled = false; 
-            resendBtn.textContent = "RESEND OTP"; } } catch (error) { console.error(error);
-               alert("Unable to send OTP. Please try again."); resendBtn.disabled = false;
-                resendBtn.textContent = "RESEND OTP"; } });
-  </script>
 
+        if (response.ok && data.success) {
+          alert("New OTP sent successfully!");
+          otpInput.value = "";
+          resendBtn.textContent = "RESEND OTP";
+          startResendTimer();
+        } else {
+          alert(data.message || "Failed to resend OTP.");
+          resendBtn.disabled = false;
+          resendBtn.textContent = "RESEND OTP";
+        }
+      } catch (error) {
+        console.error(error);
+        alert("Unable to send OTP. Please try again.");
+        resendBtn.disabled = false;
+        resendBtn.textContent = "RESEND OTP";
+      }
+    });
+  </script>
 </body>
 </html>
